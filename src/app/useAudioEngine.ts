@@ -68,9 +68,19 @@ function handleAudioFrame(
     state.lastUiCommitMsRef.current = now;
     state.setLatestFrame(pre);
     state.setPostFrame(post);
-    state.setActivity(
-      inferBroadActivity(buffer, state.settings.activityThresholdDbfs)
-    );
+    // Activity inference rebuilds five classification objects and runs an
+    // envelope autocorrelation over the rolling buffer on every commit. Its
+    // only consumers are the Live Monitor panel and Experiments B/E, which
+    // are mounted exclusively on the Live Monitor and Exposure Lab tabs —
+    // skip the pass (and its allocations) while recording on the Session
+    // Analysis, Notes or Settings tabs. The buffer itself is unaffected, so
+    // the first commit after switching back repopulates the panel.
+    const tab = state.activeTab;
+    if (tab === 'live' || tab === 'lab') {
+      state.setActivity(
+        inferBroadActivity(buffer, state.settings.activityThresholdDbfs)
+      );
+    }
   }
 }
 
