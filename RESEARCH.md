@@ -70,7 +70,7 @@ A window whose summed band power is $\le 10^{-14}$ has no spectral evidence: its
 - **Sampling interval:** session fingerprints summarize the first 180 sampled frames of a recording (approximately 36 s at the 5 Hz session sampler), so they characterize the beginning of a long session rather than the whole of it.
 
 ### Experiment B — Broad Activity Inference
-- Evaluates rolling ~3-second windows using explicit, auditable thresholds for Quiet, Sustained Tonal, Broadband Noise, Transient/Impulsive, and Repetitive Events (normalized RMS envelope autocorrelation across $0.7\text{–}12.5\text{ Hz}$ lags).
+- Evaluates rolling 90-frame windows (~1.5–3 s depending on display refresh rate) using explicit, auditable thresholds for Quiet, Sustained Tonal, Broadband Noise, Transient/Impulsive, and Repetitive Events (normalized RMS envelope autocorrelation across $0.7\text{–}12.5\text{ Hz}$ lags).
 - **Epistemic Limit:** Broad acoustic morphology cannot establish specific real-world semantics (e.g., typing vs. tapping vs. walking).
 
 ### Experiment C — Microphone Metadata Leakage

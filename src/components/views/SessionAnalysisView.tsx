@@ -169,15 +169,29 @@ function drawSampleTrace(
   lineWidth: number
 ): void {
   const { padL, padT, plotW, plotH } = geometry;
+  // A capped session can hold ~18,000 samples; redrawing every point rebuilds
+  // an oversized path five times per second while recording. Stride-decimate
+  // to roughly one sample per pixel column — for a dense preview the rendered
+  // shape is unchanged, the path stays bounded by the plot width.
+  const stride = Math.max(1, Math.ceil(samples.length / plotW));
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
-  samples.forEach((pt, i) => {
+  let drawn = 0;
+  for (let i = 0; i < samples.length; i += stride) {
     const x = padL + (i / (samples.length - 1)) * plotW;
-    const y = timelineDbToY(accessor(pt), padT, plotH);
-    if (i === 0) ctx.moveTo(x, y);
+    const y = timelineDbToY(accessor(samples[i]), padT, plotH);
+    if (drawn === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
-  });
+    drawn++;
+  }
+  // Always include the newest sample so live-updating traces reach the right
+  // edge even when the stride skips it.
+  if (drawn > 0 && (samples.length - 1) % stride !== 0) {
+    const x = padL + plotW;
+    const y = timelineDbToY(accessor(samples[samples.length - 1]), padT, plotH);
+    ctx.lineTo(x, y);
+  }
   ctx.stroke();
 }
 
