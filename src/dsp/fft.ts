@@ -107,6 +107,23 @@ export interface SpectrumResult {
 
 const EPSILON = 1e-7; // -140 dBFS floor
 
+// Reusable work buffers for the FFT butterfly stage, keyed by FFT size. The
+// live analysis path calls computeHannSpectrum on every animation frame (once
+// or twice with the transform pipeline enabled); allocating two large arrays
+// per call produced steady main-thread garbage that the buffers below remove.
+// They are module-private, so no caller can retain or observe a reused buffer,
+// and each call fills them completely before the FFT reads them.
+const fftScratch = new Map<number, { real: Float32Array; imag: Float32Array }>();
+
+function getFftScratch(size: number): { real: Float32Array; imag: Float32Array } {
+  let scratch = fftScratch.get(size);
+  if (!scratch) {
+    scratch = { real: new Float32Array(size), imag: new Float32Array(size) };
+    fftScratch.set(size, scratch);
+  }
+  return scratch;
+}
+
 export function computeHannSpectrum(
   samples: Float32Array,
   fftSize: number = samples.length
@@ -116,13 +133,16 @@ export function computeHannSpectrum(
   }
 
   const { window, coherentGain } = getHannWindow(fftSize);
-  const real = new Float32Array(fftSize);
-  const imag = new Float32Array(fftSize);
+  const { real, imag } = getFftScratch(fftSize);
+  imag.fill(0);
 
   const copyLen = Math.min(samples.length, fftSize);
   for (let i = 0; i < copyLen; i++) {
     real[i] = samples[i] * window[i];
   }
+  // Fresh arrays were zero-initialized; a reused buffer must explicitly zero
+  // the tail beyond the copied samples so repeated calls stay deterministic.
+  real.fill(0, copyLen);
 
   fftInPlace(real, imag);
 

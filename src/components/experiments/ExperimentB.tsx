@@ -25,7 +25,7 @@ export function ExperimentB({ mode, activity }: ExperimentBProps) {
             EXPERIMENT B // TRANSPARENT ACTIVITY STATE INFERENCE
           </div>
           <div className="text-[11px] text-[#7a9384]">
-            Rule-based DSP heuristics over a rolling ~3-second window. No speech recognition, no opaque ML claims.
+            Rule-based DSP heuristics over a rolling 90-frame window (~1.5–3 s depending on display refresh rate). No speech recognition, no opaque ML claims.
           </div>
         </div>
         <div className="text-[11px] px-2.5 py-1 border border-[#1f3428] bg-[#0b1510] text-[#86efac] rounded-sm">

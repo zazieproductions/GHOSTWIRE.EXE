@@ -238,7 +238,7 @@
         {
           "name": "Estimated Noise Floor",
           "value": "No active stream",
-          "source": "Adaptive 10th-percentile tracker"
+          "source": "Adaptive asymmetric noise-floor tracker"
         },
         {
           "name": "Mean Signal Level",
@@ -288,7 +288,7 @@
         {
           "name": "Estimated Noise Floor",
           "value": "-120.0 dBFS",
-          "source": "Adaptive 10th-percentile tracker"
+          "source": "Adaptive asymmetric noise-floor tracker"
         },
         {
           "name": "Mean Signal Level",
@@ -338,7 +338,7 @@
         {
           "name": "Estimated Noise Floor",
           "value": "-11.0 dBFS",
-          "source": "Adaptive 10th-percentile tracker"
+          "source": "Adaptive asymmetric noise-floor tracker"
         },
         {
           "name": "Mean Signal Level",
@@ -393,7 +393,7 @@
         {
           "name": "Estimated Noise Floor",
           "value": "-10.8 dBFS",
-          "source": "Adaptive 10th-percentile tracker"
+          "source": "Adaptive asymmetric noise-floor tracker"
         },
         {
           "name": "Mean Signal Level",
@@ -453,7 +453,7 @@
         {
           "name": "Estimated Noise Floor",
           "value": "-18.6 dBFS",
-          "source": "Adaptive 10th-percentile tracker"
+          "source": "Adaptive asymmetric noise-floor tracker"
         },
         {
           "name": "Mean Signal Level",

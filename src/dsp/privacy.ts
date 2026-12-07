@@ -103,7 +103,7 @@ function buildObservableFeatures(
       value: summary.latest
         ? `${summary.latest.noiseFloorDbfs.toFixed(1)} dBFS`
         : 'No active stream',
-      source: 'Adaptive 10th-percentile tracker',
+      source: 'Adaptive asymmetric noise-floor tracker',
     },
     {
       name: 'Mean Signal Level',

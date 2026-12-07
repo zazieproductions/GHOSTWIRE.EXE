@@ -18,13 +18,12 @@ import {
 function resetSessionDraft(state: GhostwireState): void {
   state.activeSamplesRef.current = [];
   state.sessionFingerprintFramesRef.current = [];
-  state.setActiveSamples([]);
+  state.setActiveSampleCount(0);
   state.setActiveSessionDurationSec(0);
 }
 
 function beginSessionRecording(state: GhostwireState): void {
-  state.activeSamplesRef.current = [];
-  state.sessionFingerprintFramesRef.current = [];
+  resetSessionDraft(state);
   state.sessionElapsedAccumSecRef.current = 0;
   state.sessionStartMsRef.current = Date.now();
   state.lastSessionSampleMsRef.current = 0;
@@ -38,9 +37,8 @@ function beginSessionRecording(state: GhostwireState): void {
     sampleRate: state.latestFrame?.sampleRate ?? null,
     fftSize: state.settingsRef.current.fftSize,
   };
-  state.setActiveSamples([]);
-  state.setActiveSessionDurationSec(0);
   state.setSessionNotice(null);
+  state.setSessionSampleLimitReached(false);
   state.setRecordingState('recording');
 }
 
@@ -71,12 +69,10 @@ function canResumePausedSession(state: GhostwireState): boolean {
 function clearSessionState(state: GhostwireState): void {
   state.setRecordingState('idle');
   state.sessionProvenanceRef.current = null;
-  state.activeSamplesRef.current = [];
-  state.sessionFingerprintFramesRef.current = [];
+  resetSessionDraft(state);
   state.recentFramesRef.current = [];
-  state.setActiveSamples([]);
-  state.setActiveSessionDurationSec(0);
   state.setSessionNotice(null);
+  state.setSessionSampleLimitReached(false);
   state.setSavedSessions([]);
   clearStoredSessions(state);
 }

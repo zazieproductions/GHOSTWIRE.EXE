@@ -10,6 +10,8 @@
 
 [Screenshots](#screenshots) · [Quick start](#quick-start) · [Architecture](#architecture) · [DSP reference](#dsp-reference) · [Experiments](#experiment-index) · [Development](#development) · [Privacy](#privacy--trust-boundaries)
 
+### ▶ [Open the live lab: zazieproductions.github.io/GHOSTWIRE.EXE](https://zazieproductions.github.io/GHOSTWIRE.EXE/)
+
 </div>
 
 ---
@@ -75,6 +77,8 @@ GHOSTWIRE.EXE explores the environmental, behavioral, and hardware metadata that
 > They are reproducible: `npm run screenshots` rebuilds the bundle, serves it with `vite preview`, and drives headless Chromium (Playwright, new headless mode) through the same flows, generating Experiment A's microphone input deterministically with `scripts/generate-fake-mic-noise.mjs` via `--use-file-for-fake-audio-capture`. Requires `npx playwright install chromium`; see [`docs/screenshots/README.md`](./docs/screenshots/README.md). Exact pixels vary with platform font rendering, but the UI state and analysis path are deterministic.
 
 ## Quick start
+
+**No install needed — open it directly:** **[https://zazieproductions.github.io/GHOSTWIRE.EXE/](https://zazieproductions.github.io/GHOSTWIRE.EXE/)**
 
 **Requirements:** Node.js 20+, npm 10+, and a modern browser. Microphone capture requires HTTPS or a localhost secure context and browser permission.
 
@@ -255,18 +259,25 @@ When changing a metric, update its implementation in `src/dsp/`, its tests in `s
 
 The [technical audit](./AUDIT.md) documents the current privacy, measurement and reliability findings, with evidence and a prioritized [remediation checklist](./AUDIT.md#remediation-checklist) for tracking proposed changes. The P0 findings (raw-waveform retention and capture cancellation races) and the persistence, band-comparability and CSV-export findings are implemented and covered by regression tests; the audit records the status of every item.
 
+### Labels
+
+Issues and pull requests use a 60-label taxonomy (type, priority, area, DSP, experiments A–E, platform, workflow, effort). See [docs/LABELS.md](./docs/LABELS.md) for the full guide and [`.github/labels.yml`](./.github/labels.yml) for the declarative source of truth; re-create missing labels with `bash scripts/sync-labels.sh`.
+
 ### Automated checks
 
-Four GitHub Actions run alongside the commands above:
+Seven GitHub Actions run alongside the commands above:
 
 | Workflow | Trigger | Purpose |
 |:--|:--|:--|
+| [`Validate`](./.github/workflows/validate.yml) | push to `main`, pull requests, manual dispatch | The core gate: type-check, lint, complexity guard, tests, production build and `npm audit --audit-level=high`. |
+| [`Deploy to GitHub Pages`](./.github/workflows/deploy-pages.yml) | push to `main`, manual dispatch | Builds the Vite app and publishes `dist/` to the live site. |
 | [`Slop Scan`](./.github/workflows/slop-scan.yml) | push to `main`, pull requests | Verifies that every npm package named in code and documentation exists on the registry, catching slopsquatting targets. |
+| [`Changed Files`](./.github/workflows/changed-files.yml) | push to `main`, pull requests | Reports which files changed in every run and flags documentation-only diffs; pinned to the action's v47.0.6 commit SHA. |
 | [`Roast My Codebase`](./.github/workflows/roast.yml) | pull requests | Posts an advisory code-health comment (complexity, dead exports, tracked secrets, missing tests). It does not gate merges. |
 | [`Labeler`](./.github/workflows/labeler.yml) | pull requests | Applies path-based labels (area, DSP module, experiment, docs, tests, dependencies) from [`.github/labeler.yml`](./.github/labeler.yml). Advisory only; it does not gate merges. |
 | [`Update Changelog`](./.github/workflows/update-changelog.yml) | published releases | Prepends release notes to [`CHANGELOG.md`](./CHANGELOG.md) and advances the `Unreleased` compare link. |
 
-The changelog workflow requests `contents: write` and the labeler requests `pull-requests: write`; the scanning workflows run with a read-only token. These checks complement, and do not replace, `npm run lint`, `npm test` and `npm run test:e2e`. `npm run build` additionally fails on any function at or above the Roast critical complexity threshold (25), so critical complexity findings cannot reach a production bundle.
+The changelog workflow requests `contents: write`, the labeler requests `pull-requests: write`, and the Pages deployment requests `pages: write` plus an OIDC token; the remaining workflows run with a read-only token. `Validate` reuses the Changed Files signal and skips its code gates (type-check, lint, complexity guard, tests, build) when a change touches only documentation; `npm audit` still runs, and a manual dispatch always runs the full gate. These checks complement, and do not replace, `npm run lint`, `npm test` and `npm run test:e2e`. `npm run build` additionally fails on any function at or above the Roast critical complexity threshold (25), so critical complexity findings cannot reach a production bundle.
 
 ## License
 

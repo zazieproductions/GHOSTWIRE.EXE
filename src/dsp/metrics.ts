@@ -358,28 +358,34 @@ function buildSmoothedSpectra(
   smoothing: number,
   fftSize: number
 ): SmoothedSpectra {
+  const canSmooth =
+    smoothing > 0 &&
+    Boolean(previousMagnitude) &&
+    previousMagnitude!.length === rawSpectrum.magnitude.length;
+
+  if (!canSmooth) {
+    // No EMA configured (or the FFT size changed and reset the history):
+    // the freshly computed spectrum arrays are new every call, so they can be
+    // returned directly instead of allocating three copies per frame.
+    return {
+      smoothedMagnitude: rawSpectrum.magnitude,
+      smoothedPower: rawSpectrum.power,
+      smoothedDbfs: rawSpectrum.spectrumDbfs,
+    };
+  }
+
   const smoothedMagnitude = new Float32Array(rawSpectrum.magnitude.length);
   const smoothedPower = new Float32Array(rawSpectrum.power.length);
   const smoothedDbfs = new Float32Array(rawSpectrum.spectrumDbfs.length);
 
-  if (
-    smoothing > 0 &&
-    previousMagnitude &&
-    previousMagnitude.length === rawSpectrum.magnitude.length
-  ) {
-    for (let k = 0; k < rawSpectrum.magnitude.length; k++) {
-      const m =
-        smoothing * previousMagnitude[k] +
-        (1 - smoothing) * rawSpectrum.magnitude[k];
-      smoothedMagnitude[k] = m;
-      const isEdge = k === 0 || k === (fftSize >> 1);
-      smoothedPower[k] = isEdge ? m * m : 0.5 * m * m;
-      smoothedDbfs[k] = amplitudeToDbfs(m);
-    }
-  } else {
-    smoothedMagnitude.set(rawSpectrum.magnitude);
-    smoothedPower.set(rawSpectrum.power);
-    smoothedDbfs.set(rawSpectrum.spectrumDbfs);
+  for (let k = 0; k < rawSpectrum.magnitude.length; k++) {
+    const m =
+      smoothing * previousMagnitude![k] +
+      (1 - smoothing) * rawSpectrum.magnitude[k];
+    smoothedMagnitude[k] = m;
+    const isEdge = k === 0 || k === (fftSize >> 1);
+    smoothedPower[k] = isEdge ? m * m : 0.5 * m * m;
+    smoothedDbfs[k] = amplitudeToDbfs(m);
   }
 
   return { smoothedMagnitude, smoothedPower, smoothedDbfs };
