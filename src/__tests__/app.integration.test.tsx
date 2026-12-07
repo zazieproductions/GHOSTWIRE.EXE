@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { buildMeasurementSession } from '../utils/exportSession';
@@ -17,6 +17,12 @@ function storedSession() {
     fftSize: 2048,
     samples: [],
   });
+}
+
+/** Frames captured in the active session, as reported by the session view. */
+function activeFrameCount(): number {
+  const label = screen.queryByText(/^FRAMES:/);
+  return Number(label?.nextElementSibling?.textContent ?? 0);
 }
 
 function createMockAudioContext(sampleRate = 48000) {
@@ -235,8 +241,8 @@ describe('GHOSTWIRE.EXE Privacy, Microphone Lifecycle & Synthetic Integration', 
     fireEvent.click(screen.getByRole('button', { name: /SESSION ANALYSIS/i }));
     fireEvent.click(screen.getByRole('button', { name: /START SESSION/i }));
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 260));
+    await waitFor(() => {
+      expect(activeFrameCount()).toBeGreaterThan(0);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /STOP & SAVE SESSION/i }));
@@ -321,8 +327,8 @@ describe('GHOSTWIRE.EXE Privacy, Microphone Lifecycle & Synthetic Integration', 
 
     fireEvent.click(screen.getByRole('button', { name: /SESSION ANALYSIS/i }));
     fireEvent.click(screen.getByRole('button', { name: /START SESSION/i }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 260));
+    await waitFor(() => {
+      expect(activeFrameCount()).toBeGreaterThan(0);
     });
     fireEvent.click(screen.getByRole('button', { name: /STOP & SAVE SESSION/i }));
 
