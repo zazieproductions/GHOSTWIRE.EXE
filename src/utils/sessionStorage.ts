@@ -14,35 +14,36 @@ export interface WriteResult {
   error: string | null;
 }
 
-const VALID_SOURCE_MODES = new Set<unknown>(['idle', 'microphone', 'synthetic']);
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function hasValidSessionHeader(value: Record<string, unknown>): boolean {
-  return (
-    typeof value.id === 'string' &&
-    value.id.length > 0 &&
-    typeof value.name === 'string' &&
-    typeof value.startedAtIso === 'string' &&
-    VALID_SOURCE_MODES.has(value.sourceMode) &&
-    typeof value.durationSec === 'number' &&
-    Number.isFinite(value.durationSec)
-  );
-}
+type SessionRecord = Record<string, unknown>;
+
+/** Field-level checks for a stored session; every one must pass. */
+const SESSION_FIELD_CHECKS: ReadonlyArray<(value: SessionRecord) => boolean> = [
+  (value) => typeof value.id === 'string' && value.id.length > 0,
+  (value) => typeof value.name === 'string',
+  (value) => typeof value.startedAtIso === 'string',
+  (value) =>
+    value.sourceMode === 'idle' ||
+    value.sourceMode === 'microphone' ||
+    value.sourceMode === 'synthetic',
+  (value) =>
+    typeof value.durationSec === 'number' && Number.isFinite(value.durationSec),
+  (value) => Array.isArray(value.samples),
+  (value) =>
+    isRecord(value.summary) && typeof value.summary.sampleCount === 'number',
+  (value) => value.fingerprint === null || isRecord(value.fingerprint),
+];
 
 /**
  * Shallow structural validation of a stored session. Stored data is untrusted
  * input: it may come from a different build, a manual edit or a corrupt write.
  */
 export function isMeasurementSession(value: unknown): value is MeasurementSession {
-  if (!isRecord(value) || !hasValidSessionHeader(value)) return false;
-  if (!Array.isArray(value.samples)) return false;
-  if (!isRecord(value.summary) || typeof value.summary.sampleCount !== 'number') {
-    return false;
-  }
-  return value.fingerprint === null || isRecord(value.fingerprint);
+  if (!isRecord(value)) return false;
+  return SESSION_FIELD_CHECKS.every((isValidField) => isValidField(value));
 }
 
 /**
