@@ -12,6 +12,98 @@ import { powerToDbfs } from './metrics';
 
 const LOG_BAND_COUNT = 32;
 
+/** Fixed grid used for cadence analysis, in Hz (one sample every 50 ms). */
+export const ACTIVITY_TARGET_RATE_HZ = 20;
+/** An interval this many times longer than the median counts as a gap. */
+export const ACTIVITY_GAP_FACTOR = 2.5;
+/** Minimum evenly sampled points before a cadence estimate is reported. */
+export const ACTIVITY_MIN_CADENCE_POINTS = 24;
+/** Above this fraction of gapped intervals the envelope is treated as irregular. */
+export const ACTIVITY_MAX_GAP_FRACTION = 0.2;
+
+export interface ActivityEnvelope {
+  values: Float64Array;
+  dtSec: number;
+  medianIntervalMs: number;
+  gapCount: number;
+  gapFraction: number;
+  regular: boolean;
+}
+
+/**
+ * Resample a timestamped RMS envelope onto a fixed-rate grid.
+ *
+ * Frame capture is driven by animation frames, so the spacing between frames
+ * changes with refresh rate, CPU load and background-tab throttling. Treating
+ * those samples as uniform biases periodicity and transient estimates. This
+ * function measures the real spacing, counts gaps and interpolates the
+ * envelope onto a constant 50 ms grid so autocorrelation sees evenly spaced
+ * data. When too many intervals are gaps, `regular` is false and callers must
+ * suppress cadence estimates.
+ */
+export function resampleActivityEnvelope(
+  frames: Array<{ timestampMs: number; rms: number }>
+): ActivityEnvelope {
+  const empty: ActivityEnvelope = {
+    values: new Float64Array(0),
+    dtSec: 0,
+    medianIntervalMs: 0,
+    gapCount: 0,
+    gapFraction: 0,
+    regular: false,
+  };
+  if (frames.length < 2) return empty;
+
+  const intervals: number[] = [];
+  for (let i = 1; i < frames.length; i++) {
+    const dt = frames[i].timestampMs - frames[i - 1].timestampMs;
+    if (Number.isFinite(dt) && dt > 0) intervals.push(dt);
+  }
+  if (intervals.length === 0) return empty;
+
+  const sorted = [...intervals].sort((a, b) => a - b);
+  const medianIntervalMs = sorted[Math.floor(sorted.length / 2)];
+  const gapThresholdMs = Math.max(medianIntervalMs * ACTIVITY_GAP_FACTOR, 100);
+  let gapCount = 0;
+  for (const dt of intervals) {
+    if (dt > gapThresholdMs) gapCount++;
+  }
+  const gapFraction = gapCount / intervals.length;
+
+  const spanMs = frames[frames.length - 1].timestampMs - frames[0].timestampMs;
+  const dtSec = 1 / ACTIVITY_TARGET_RATE_HZ;
+  const gridCount = Math.min(
+    Math.max(1, Math.floor(spanMs / 1000 / dtSec) + 1),
+    4096
+  );
+
+  const values = new Float64Array(gridCount);
+  let cursor = 0;
+  for (let g = 0; g < gridCount; g++) {
+    const t = frames[0].timestampMs + g * dtSec * 1000;
+    while (
+      cursor < frames.length - 2 &&
+      frames[cursor + 1].timestampMs < t
+    ) {
+      cursor++;
+    }
+    const a = frames[cursor];
+    const b = frames[Math.min(cursor + 1, frames.length - 1)];
+    const span = b.timestampMs - a.timestampMs;
+    const frac = span > 0 ? Math.min(1, Math.max(0, (t - a.timestampMs) / span)) : 0;
+    values[g] = a.rms + (b.rms - a.rms) * frac;
+  }
+
+  return {
+    values,
+    dtSec,
+    medianIntervalMs,
+    gapCount,
+    gapFraction,
+    regular: gapFraction <= ACTIVITY_MAX_GAP_FRACTION,
+  };
+}
+
 export function computeLogBandEdges(
   minHz: number,
   maxHz: number,
@@ -327,6 +419,11 @@ export function inferBroadActivity(
       detectedPeriodHz: null,
       periodicityStrength: 0,
       transientCount: 0,
+      medianIntervalMs: 0,
+      gapCount: 0,
+      cadenceReliable: false,
+      samplingNote:
+        'No frames buffered, so sampling regularity is unknown.',
     };
   }
 
@@ -345,6 +442,13 @@ export function inferBroadActivity(
   let maxJumpDb = 0;
   const domFreqs: number[] = [];
 
+  // Space the envelope by real time, not by frame count.
+  const envelope = resampleActivityEnvelope(frames);
+  const gapThresholdMs = Math.max(
+    envelope.medianIntervalMs * ACTIVITY_GAP_FACTOR,
+    100
+  );
+
   for (let i = 0; i < n; i++) {
     const f = frames[i];
     sumRmsDb += f.rmsDbfs;
@@ -355,9 +459,14 @@ export function inferBroadActivity(
       activeCount++;
       domFreqs.push(f.dominantFrequencyHz);
     }
-    const jumpDb = i > 0 ? f.rmsDbfs - frames[i - 1].rmsDbfs : 0;
+    // A jump measured across a gap is not a transient: the missing frames hide
+    // whatever happened between them, so only adjacent frames are compared.
+    const intervalMs =
+      i > 0 ? f.timestampMs - frames[i - 1].timestampMs : 0;
+    const adjacent = i > 0 && intervalMs > 0 && intervalMs <= gapThresholdMs;
+    const jumpDb = adjacent ? f.rmsDbfs - frames[i - 1].rmsDbfs : 0;
     if (jumpDb > maxJumpDb) maxJumpDb = jumpDb;
-    if (f.crestFactorDb >= 11 || jumpDb >= 7) {
+    if (f.crestFactorDb >= 11 || (adjacent && jumpDb >= 7)) {
       transientCount++;
     }
   }
@@ -380,22 +489,37 @@ export function inferBroadActivity(
   }
   const domFreqCv = meanDomFreq > 20 ? domFreqStd / meanDomFreq : 1;
 
-  // Envelope periodicity via normalized autocorrelation on linear RMS envelope
+  // Envelope periodicity via normalized autocorrelation, computed on the
+  // uniformly resampled envelope so a jittered capture cannot fake a period.
   let detectedPeriodHz: number | null = null;
   let periodicityStrength = 0;
-  if (n >= 24 && windowDurationSec >= 0.8) {
-    const dt = windowDurationSec / (n - 1);
-    const rmsArr = frames.map((f) => f.rms);
-    const meanRms = rmsArr.reduce((a, b) => a + b, 0) / n;
-    const centered = rmsArr.map((v) => v - meanRms);
-    let zeroLag = 0;
-    for (let i = 0; i < n; i++) zeroLag += centered[i] * centered[i];
+  const cadenceReliable = envelope.regular;
+  const envelopePoints = envelope.values.length;
+  const windowDurationEnvelopeSec = envelopePoints * envelope.dtSec;
 
-    const rmsStd = Math.sqrt(zeroLag / n);
+  if (
+    cadenceReliable &&
+    envelopePoints >= ACTIVITY_MIN_CADENCE_POINTS &&
+    windowDurationEnvelopeSec >= 0.8
+  ) {
+    const dt = envelope.dtSec;
+    const m = envelopePoints;
+    const meanRms =
+      envelope.values.reduce((a, b) => a + b, 0) / m;
+    const centered = new Float64Array(m);
+    for (let i = 0; i < m; i++) centered[i] = envelope.values[i] - meanRms;
+
+    let zeroLag = 0;
+    for (let i = 0; i < m; i++) zeroLag += centered[i] * centered[i];
+
+    const rmsStd = Math.sqrt(zeroLag / m);
     // Require meaningful amplitude modulation above noise floor
-    if (zeroLag > 1e-10 && rmsStd > meanRms * 0.12) {
+    if (zeroLag > 1e-10 && rmsStd > Math.abs(meanRms) * 0.12) {
       const minLag = Math.max(2, Math.floor(0.08 / dt)); // up to ~12.5 Hz
-      const maxLag = Math.min(Math.floor(n * 0.6), Math.ceil(1.5 / dt)); // down to ~0.67 Hz
+      const maxLag = Math.min(
+        Math.floor(m * 0.6),
+        Math.ceil(1.5 / dt)
+      ); // down to ~0.67 Hz
       let bestLag = -1;
       let bestCorr = 0;
 
@@ -403,7 +527,7 @@ export function inferBroadActivity(
         let num = 0;
         let denA = 0;
         let denB = 0;
-        for (let i = 0; i < n - lag; i++) {
+        for (let i = 0; i < m - lag; i++) {
           num += centered[i] * centered[i + lag];
           denA += centered[i] * centered[i];
           denB += centered[i + lag] * centered[i + lag];
@@ -423,6 +547,10 @@ export function inferBroadActivity(
     }
   }
 
+  const samplingNote = envelope.regular
+    ? `Evenly sampled: median frame interval ${envelope.medianIntervalMs.toFixed(0)} ms, ${envelope.gapCount} gap(s). Cadence is computed on a ${ACTIVITY_TARGET_RATE_HZ} Hz resampled envelope.`
+    : `Irregular sampling: ${envelope.gapCount} gap(s) across ${frames.length} frames (median interval ${envelope.medianIntervalMs.toFixed(0)} ms). Cadence estimates are suppressed because the envelope is not evenly sampled.`;
+
   const isQuiet = activeRatio < 0.25 && meanRmsDb < activityThresholdDbfs;
   const isTonal =
     !isQuiet &&
@@ -437,6 +565,7 @@ export function inferBroadActivity(
     meanCrest < 11.5;
   const isTransient = transientCount >= Math.max(1, Math.floor(n * 0.06)) || maxJumpDb >= 7.5;
   const isRepetitive =
+    cadenceReliable &&
     detectedPeriodHz !== null &&
     periodicityStrength >= 0.42 &&
     (isTransient || transientCount > 0 || meanCrest >= 7);
@@ -494,7 +623,8 @@ export function inferBroadActivity(
       measuredEvidence: detectedPeriodHz
         ? `Periodicity r=${periodicityStrength.toFixed(2)} at ~${detectedPeriodHz.toFixed(2)} Hz`
         : `Max envelope autocorrelation r=${periodicityStrength.toFixed(2)}`,
-      thresholdRule: 'RMS envelope autocorrelation r >= 0.42 across 0.7–12.5 Hz lags with impulsive modulation',
+      thresholdRule:
+        'Evenly sampled (<= 20% gaps) RMS envelope autocorrelation r >= 0.42 across 0.7–12.5 Hz lags with impulsive modulation',
       reasoning: isRepetitive && detectedPeriodHz
         ? `Amplitude envelope repeats regularly at approximately ${detectedPeriodHz.toFixed(2)} events/sec.`
         : 'No statistically consistent periodic repetition detected in the rolling RMS envelope.',
@@ -513,6 +643,10 @@ export function inferBroadActivity(
     detectedPeriodHz,
     periodicityStrength,
     transientCount,
+    medianIntervalMs: envelope.medianIntervalMs,
+    gapCount: envelope.gapCount,
+    cadenceReliable,
+    samplingNote,
   };
 }
 

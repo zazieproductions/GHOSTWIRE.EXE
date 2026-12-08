@@ -135,7 +135,8 @@ export function WaveformCanvas({
       </div>
       <canvas
         ref={canvasRef}
-        aria-label="Real-time waveform oscilloscope"
+        role="img"
+        aria-label="Real-time waveform oscilloscope; level values are shown in the panel header"
         className="w-full block"
         style={{ height }}
       />

@@ -10,7 +10,7 @@ The project has a useful defensive foundation: explicit microphone activation, a
 
 **Priority key:** P0 = privacy/safety trust boundary; P1 = significant data loss, measurement validity, or development security risk; P2 = reliability or operational gap. Priorities are project-specific, not CVSS ratings.
 
-### Remediation status (2026-11-17)
+### Remediation status (updated 2026-12-08)
 
 The P0 findings and the tractable P1 findings were fixed in a follow-up change set with regression tests. Status: ✅ implemented and verified, ◐ partially addressed, ☐ open.
 
@@ -21,13 +21,13 @@ The P0 findings and the tractable P1 findings were fixed in a follow-up change s
 | F3 | ✅ | A consent marker (`ghostwire.exe:sessions:consent:v1`) drives restore-on-mount instead of the default setting; writes never delete; opt-out and "Clear All Session Data" are the only deletions; stored data is validated; quota and parse failures are surfaced instead of swallowed, and unreadable data is left intact. | — |
 | F4 | ◐ | Session provenance (source, sample rate, FFT size, label, start time) is frozen at start; a source change auto-finalises the session, input loss auto-pauses it, resume requires the same source, and fingerprint frames from a different analysis grid are excluded and counted. Missing sample rates are stored as `null` rather than fabricated. | Per-sample timestamps, gap segmentation and a representative fingerprint aggregate across long sessions are still open. |
 | F5 | ✅ | Each FFT bin is assigned to exactly one log band (disjoint integration), silent windows carry no spectral evidence, mismatched sample rates/FFT sizes/band counts are declared non-comparable instead of scored, and the confidence label is documented as a frame-count heuristic. Covered by band-map, power-accounting and comparability tests. | Calibration against controlled repeatability datasets remains future validation work. |
-| F6 | ☐ | No change to cadence estimation. | Time-aware envelopes and gap detection. |
+| F6 | ✅ | The activity window is trimmed by frame timestamp (~3.5 s) instead of a fixed frame count; the RMS envelope is resampled onto a fixed 20 Hz grid; gaps are counted; cadence is suppressed when more than 20% of intervals are gaps or fewer than 24 evenly spaced points exist; a level change across a gap is no longer counted as a transient. Covered by jittered-capture and dropped-frame tests. | Confirming behaviour against real background-tab throttling in a browser is still open. |
 | F7 | ◐ | The refreshed lockfile now reports 0 advisories (`npm audit`: 0 vulnerabilities), clearing the three findings. | Automated dependency scanning in CI is still not configured in this repository. |
-| F8 | ◐ | The per-sample full-array copy in the session sampler was replaced with an in-place push. | Duration/sample caps and FFT profiling are open. |
-| F9 | ◐ | Fingerprint and session comparisons now catch rejections, ignore stale responses and display the failure. | Permanent worker fallback and device-enumeration error handling are open. |
-| F10 | ◐ | The suite grew from 13 to 31 tests covering capture races, persistence reload/opt-out/corruption/quota, retention, band accounting and export safety. | CI workflow, cross-browser E2E matrix and the mock-constructor fix's browser validation. |
+| F8 | ◐ | The per-sample full-array copy in the session sampler was replaced with an in-place push; session recording now auto-finalises at an 18,000-point cap (about 1 h at 5 Hz), Experiment A stops at a 120 s window cap, and the activity buffer is capped at 300 frames. | FFT/UI profiling on representative devices and streaming aggregates are still open. |
+| F9 | ◐ | Fingerprint and session comparisons catch rejections, ignore stale responses and display the failure; a worker runtime error now recomputes every in-flight comparison on the main thread and keeps later calls there; the pending queue is bounded at eight requests. | Device enumeration, device-change and ended-track error handling are still open. |
+| F10 | ◐ | The suite grew from 13 to 31 tests covering capture races, persistence reload/opt-out/corruption/quota, retention, band accounting and export safety; `npm run lint` now runs a real project build (`tsc -b --force`) and `.github/workflows/ci.yml` runs install, type-check, tests, build and dependency audit on every push and pull request. | Cross-browser E2E matrix, real Web Audio graph tests and the validation matrix are still open. |
 | F11 | ◐ | `SECURITY.md` now scopes `connect-src 'none'` and the meta-tag CSP to what they actually enforce. | Server-delivered headers and deployment testing. |
-| F12 | ◐ | CSV metadata is control-character sanitised and data cells are quoted and formula-prefixed; HTML escaping covers single quotes; tests cover injection and round-trip structure. | Accessibility review (keyboard, screen reader, contrast, chart alternatives). |
+| F12 | ◐ | CSV metadata is control-character sanitised and data cells are quoted and formula-prefixed; HTML escaping covers single quotes; tests cover injection and round-trip structure; the active navigation button now sets `aria-current="page"` and every chart canvas has `role="img"` with a description. | A full accessibility review (keyboard, screen reader, contrast, text alternatives) is still open. |
 
 | ID | Priority | Finding | Fundamental missing capability |
 |:--|:--:|:--|:--|
@@ -156,14 +156,14 @@ This GitHub-rendered task list tracks the proposed work in priority order. Items
 - [x] **F3:** Fix opt-in session restoration and intentional deletion semantics; surface storage failures and validate stored data. Test reload, opt-out, clear, malformed data and quota errors. [Details](#f3--opt-in-persistence-is-deleted-on-reload)
 - [ ] **F4:** Capture session provenance at start and segment or stop sessions on source, sample-rate or configuration changes. Record gaps and accurately describe the fingerprint sampling interval; test transitions and long sessions. [Details](#f4--session-provenance-and-lifecycle-are-not-stable)
 - [x] **F5:** Make spectral band integration non-overlapping, handle silence, and reject or rebin incompatible frequency grids. Label confidence as a heuristic and test power accounting and controlled comparisons. [Details](#f5--fingerprints-do-not-ensure-comparable-frequency-bands)
-- [ ] **F6:** Use time-aware, regularly sampled activity envelopes; detect gaps and suppress unsupported cadence estimates. Test known signals with jitter, dropped frames and backgrounding. [Details](#f6--activity-cadence-assumes-evenly-spaced-animation-frames)
+- [x] **F6:** Use time-aware, regularly sampled activity envelopes; detect gaps and suppress unsupported cadence estimates. Jittered and dropped-frame tests are in place; backgrounding is still unverified in a real browser. [Details](#f6--activity-cadence-assumes-evenly-spaced-animation-frames)
 - [ ] **F7:** Review the test dependency advisories, upgrade to compatible patched releases, refresh the lockfile and rerun the full validation suite. Establish recurring dependency scanning. _(Advisories cleared: `npm audit` reports 0. CI scanning still open.)_ [Details](#f7--development-dependencies-have-known-advisories)
 
 ### P2 — Reliability, delivery and usability
 
-- [ ] **F8:** Bound capture and session memory, remove repeated full-array copies, and benchmark FFT/UI performance and long-running sessions on representative devices. [Details](#f8--resource-usage-lacks-explicit-limits)
+- [ ] **F8:** Bound capture and session memory, remove repeated full-array copies, and benchmark FFT/UI performance and long-running sessions on representative devices. _(Caps and copy removal done; benchmarking still open.)_ [Details](#f8--resource-usage-lacks-explicit-limits)
 - [ ] **F9:** Handle worker, metadata and audio-start failures visibly; prevent stale comparison results and test failure/retry paths. [Details](#f9--failure-and-stale-result-handling-is-incomplete)
-- [ ] **F10:** Add CI for project type-checking, linting, tests, build and dependency checks; expand browser and privacy lifecycle coverage and publish a validation matrix. [Details](#f10--validation-and-delivery-gates-are-incomplete)
+- [ ] **F10:** Add CI for project type-checking, linting, tests, build and dependency checks; expand browser and privacy lifecycle coverage and publish a validation matrix. _(CI and the type-check gate are in place; browser coverage and the validation matrix are still open.)_ [Details](#f10--validation-and-delivery-gates-are-incomplete)
 - [ ] **F11:** Document the production/development CSP and deployment threat model precisely; test the built policy and consider stronger response headers where supported. [Details](#f11--network-and-deployment-guarantees-need-a-narrower-threat-model)
 - [ ] **F12:** Harden CSV metadata against structural and spreadsheet injection, test exports, and audit keyboard, screen-reader, contrast and chart alternatives. [Details](#f12--export-and-accessibility-workflows-need-dedicated-review)
 
@@ -187,8 +187,8 @@ No fixes were implemented as part of the initial audit. Findings involving races
 | Check | Result |
 |:--|:--|
 | `npm audit` | 0 vulnerabilities after the current lockfile was installed. |
-| `npx tsc -b` | Passed. |
-| `npm test` | Passed: 4 files, 31 tests, including new capture-race, persistence, retention, band-accounting and export-injection coverage. |
+| `npm run lint` (`tsc -b --force`) | Passed. |
+| `npm test` | Passed: 6 files, 37 tests, including capture-race, persistence, retention, band-accounting, export-injection and cadence-timing coverage. |
 | `npm run build` | Passed (`tsc -b` + Vite production build). |
 | `npx playwright test` | Not run: no browser executable in this environment. |
 

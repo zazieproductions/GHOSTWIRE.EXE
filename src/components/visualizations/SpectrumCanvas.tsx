@@ -233,7 +233,8 @@ export function SpectrumCanvas({
       </div>
       <canvas
         ref={canvasRef}
-        aria-label="Real-time FFT frequency spectrum"
+        role="img"
+        aria-label="Real-time FFT frequency spectrum; dominant frequency and bin width are shown in the panel header"
         className="w-full block"
         style={{ height }}
       />

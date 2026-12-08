@@ -311,7 +311,13 @@ export function SessionAnalysisView({
           <span>FEATURE TIMELINE // RMS (GREEN) &amp; NOISE FLOOR (AMBER) dBFS</span>
           <span>{previewSamples.length} logged points</span>
         </div>
-        <canvas ref={timelineCanvasRef} className="w-full block" style={{ height: 160 }} />
+        <canvas
+          ref={timelineCanvasRef}
+          role="img"
+          aria-label="Session timeline of RMS level and noise floor; the exported CSV and JSON files contain the same values as a table"
+          className="w-full block"
+          style={{ height: 160 }}
+        />
       </div>
 
       {/* Saved Sessions Table */}

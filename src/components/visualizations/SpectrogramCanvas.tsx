@@ -131,7 +131,8 @@ export function SpectrogramCanvas({
       </div>
       <canvas
         ref={canvasRef}
-        aria-label="Scrolling frequency spectrogram"
+        role="img"
+        aria-label="Scrolling frequency spectrogram; colour maps -100 dBFS (dark) to -8 dBFS (amber)"
         className="w-full block"
         style={{ height }}
       />

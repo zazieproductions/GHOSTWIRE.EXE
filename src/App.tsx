@@ -64,6 +64,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 
+/** Rolling activity window, measured in real time rather than frame count. */
+const ACTIVITY_WINDOW_MS = 3500;
+/** Hard cap so a fast display cannot grow the buffer without bound. */
+const ACTIVITY_BUFFER_LIMIT = 300;
+/** Session sample cap: 18,000 points at 5 Hz is about one hour. */
+const MAX_SESSION_SAMPLES = 18000;
+
 const NAV_TABS: Array<{ id: NavTab; label: string }> = [
   { id: 'live', label: 'LIVE MONITOR' },
   { id: 'lab', label: 'EXPOSURE LAB' },
@@ -117,6 +124,7 @@ export default function App() {
   // Fingerprint frames keep derived spectra only: no time-domain PCM.
   const sessionFingerprintFramesRef = useRef<FeatureFrame[]>([]);
   const sessionProvenanceRef = useRef<SessionProvenance | null>(null);
+  const sessionCapReachedRef = useRef(false);
   const finalizeSessionRef = useRef<(notice?: string) => void>(() => {});
   const savedSessionsRef = useRef<MeasurementSession[]>([]);
   savedSessionsRef.current = savedSessions;
@@ -131,17 +139,36 @@ export default function App() {
       onFrame: (pre, post) => {
         const now = performance.now();
 
-        // Keep rolling ~3.5s feature buffer for Experiment B & E
+        // Keep a rolling ~3.5 s feature buffer for Experiment B & E. The window
+        // is trimmed by frame timestamp, so a slower display does not silently
+        // shorten the analysis span.
         const buf = recentFramesRef.current;
         buf.push(toActivityFrame(pre));
-        if (buf.length > 90) {
+        const cutoffMs = pre.timestampMs - ACTIVITY_WINDOW_MS;
+        while (buf.length > 0 && buf[0].timestampMs < cutoffMs) {
           buf.shift();
+        }
+        if (buf.length > ACTIVITY_BUFFER_LIMIT) {
+          buf.splice(0, buf.length - ACTIVITY_BUFFER_LIMIT);
         }
 
         // Log numerical session sample at ~5 Hz when recording (never raw audio)
         if (recordingStateRef.current === 'recording') {
           const wallNow = Date.now();
-          if (wallNow - lastSessionSampleMsRef.current >= 200) {
+          if (
+            activeSamplesRef.current.length >= MAX_SESSION_SAMPLES &&
+            !sessionCapReachedRef.current
+          ) {
+            // Bounded session memory: finalise at the cap instead of growing
+            // without limit. The stored session keeps every point up to here.
+            sessionCapReachedRef.current = true;
+            finalizeSessionRef.current(
+              `Session finalised at the ${MAX_SESSION_SAMPLES} sample cap (about one hour at 5 Hz). Start a new session to continue.`
+            );
+          } else if (
+            !sessionCapReachedRef.current &&
+            wallNow - lastSessionSampleMsRef.current >= 200
+          ) {
             lastSessionSampleMsRef.current = wallNow;
             const elapsed =
               sessionElapsedAccumSecRef.current +
@@ -328,6 +355,7 @@ export default function App() {
     sessionElapsedAccumSecRef.current = 0;
     sessionStartMsRef.current = Date.now();
     lastSessionSampleMsRef.current = 0;
+    sessionCapReachedRef.current = false;
     // Freeze provenance now; later source or FFT changes cannot relabel this run.
     sessionProvenanceRef.current = {
       name: activeSessionName.trim() || `Session ${savedSessionsRef.current.length + 1}`,
@@ -515,6 +543,7 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
                   className={`px-3 py-1.5 text-[11px] font-bold tracking-wider rounded-xs border transition-colors cursor-pointer ${
                     active
                       ? 'border-[#22c55e] bg-[#11271a] text-[#86efac]'

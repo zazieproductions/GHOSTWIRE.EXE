@@ -90,6 +90,14 @@ export interface ActivityInferenceResult {
   detectedPeriodHz: number | null;
   periodicityStrength: number;
   transientCount: number;
+  /** Median spacing between buffered frames, in milliseconds. */
+  medianIntervalMs: number;
+  /** Intervals longer than the gap threshold: dropped frames or a stalled tab. */
+  gapCount: number;
+  /** True only when the envelope was evenly enough sampled for a cadence estimate. */
+  cadenceReliable: boolean;
+  /** Plain-language note about sampling regularity, shown next to the cadence readout. */
+  samplingNote: string;
 }
 
 export interface EnvironmentalFingerprint {

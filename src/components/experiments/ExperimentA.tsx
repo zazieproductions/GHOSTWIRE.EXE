@@ -13,6 +13,9 @@ import { dspWorkerClient } from '../../workers/dspWorkerClient';
 import { MetricTile } from '../common/MetricTile';
 import { ProtocolCard } from '../common/ProtocolCard';
 
+/** Hard cap on one capture window, so Experiment A memory stays bounded. */
+const MAX_CAPTURE_SECONDS = 120;
+
 interface ExperimentAProps {
   mode: InputMode;
   latestFrame: DspFrame | null;
@@ -21,6 +24,7 @@ interface ExperimentAProps {
 export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
   const [capturingSlot, setCapturingSlot] = useState<'A' | 'B' | null>(null);
   const [captureBufferCount, setCaptureBufferCount] = useState(0);
+  const [captureNotice, setCaptureNotice] = useState<string | null>(null);
   // Derived feature frames only: no time-domain PCM is buffered here.
   const captureFramesRef = useRef<FeatureFrame[]>([]);
   // Provenance of the window being captured, fixed at capture start.
@@ -35,11 +39,19 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Collect feature frames while capturing A or B
+  // Collect feature frames while capturing A or B, and stop at the window cap.
   useEffect(() => {
     if (!capturingSlot || !latestFrame) return;
-    captureFramesRef.current.push(toFeatureFrame(latestFrame));
-    setCaptureBufferCount(captureFramesRef.current.length);
+    const frames = captureFramesRef.current;
+    frames.push(toFeatureFrame(latestFrame));
+    const startedAtMs = frames[0].timestampMs;
+    if (latestFrame.timestampMs - startedAtMs >= MAX_CAPTURE_SECONDS * 1000) {
+      finishCapture(
+        `Capture stopped automatically at the ${MAX_CAPTURE_SECONDS} s window limit. The captured profile is kept; start a new window for a longer observation.`
+      );
+      return;
+    }
+    setCaptureBufferCount(frames.length);
   }, [capturingSlot, latestFrame]);
 
   // Release any in-flight capture buffer when the experiment unmounts
@@ -63,12 +75,13 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
     captureFramesRef.current = [];
     captureModeRef.current = mode;
     setCaptureBufferCount(0);
+    setCaptureNotice(null);
     setCapturingSlot(slot);
     setComparison(null);
     setComparisonError(null);
   };
 
-  const finishCapture = () => {
+  const finishCapture = (reason?: string) => {
     if (!capturingSlot) return;
     const frames = captureFramesRef.current;
     const slot = capturingSlot;
@@ -76,6 +89,7 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
     setCapturingSlot(null);
     captureFramesRef.current = [];
     setCaptureBufferCount(0);
+    if (reason) setCaptureNotice(reason);
     if (frames.length === 0) return;
     const fp = buildEnvironmentalFingerprint(
       frames,
@@ -225,7 +239,7 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
             EXPERIMENT A // ENVIRONMENTAL ACOUSTIC FINGERPRINT
           </div>
           <div className="text-[11px] text-[#7a9384]">
-            Capture two independent ephemeral spectral profiles (no raw audio stored) and quantify similarity &amp; drift.
+            Capture two independent ephemeral spectral profiles (no raw audio stored) and quantify similarity &amp; drift. Each window stops automatically at {MAX_CAPTURE_SECONDS} s.
           </div>
         </div>
 
@@ -233,7 +247,7 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
           {capturingSlot === 'A' ? (
             <button
               type="button"
-              onClick={finishCapture}
+              onClick={() => finishCapture()}
               className="px-3 py-1.5 text-xs font-semibold rounded-sm bg-[#78350f] text-[#fde68a] border border-[#f59e0b] cursor-pointer"
             >
               FINISH WINDOW A ({captureBufferCount} frames)
@@ -252,7 +266,7 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
           {capturingSlot === 'B' ? (
             <button
               type="button"
-              onClick={finishCapture}
+              onClick={() => finishCapture()}
               className="px-3 py-1.5 text-xs font-semibold rounded-sm bg-[#78350f] text-[#fde68a] border border-[#f59e0b] cursor-pointer"
             >
               FINISH WINDOW B ({captureBufferCount} frames)
@@ -287,6 +301,15 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
       {mode === 'idle' && (
         <div className="border border-[#f59e0b]/40 bg-[#181207] text-[#fcd34d] px-3 py-2 text-xs rounded-sm">
           Input is currently IDLE. Enable Microphone or start a Synthetic Signal to capture environmental profiles.
+        </div>
+      )}
+
+      {captureNotice && (
+        <div
+          role="status"
+          className="border border-[#f59e0b]/40 bg-[#181207] text-[#fcd34d] px-3 py-2 text-xs rounded-sm"
+        >
+          {captureNotice}
         </div>
       )}
 
@@ -343,7 +366,13 @@ export function ExperimentA({ mode, latestFrame }: ExperimentAProps) {
           <span>32-BAND LOG FREQUENCY PROFILE COMPARISON (GREEN = A, AMBER = B)</span>
           <span>{comparing ? 'COMPUTING IN WORKER...' : 'READY'}</span>
         </div>
-        <canvas ref={canvasRef} className="w-full block" style={{ height: 200 }} />
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="Thirty-two band log frequency profile comparison for window A (green) and window B (amber); the numeric values are listed in the window summary panels above"
+          className="w-full block"
+          style={{ height: 200 }}
+        />
       </div>
 
       {/* Comparison Results */}
