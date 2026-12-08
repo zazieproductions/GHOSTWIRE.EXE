@@ -88,6 +88,10 @@ No tagged releases yet. Everything currently on `main` is unreleased.
 
 ### Fixed
 
+- A DSP worker runtime failure now recomputes every pending comparison on the main thread
+  and keeps later comparisons there, and the pending queue is bounded at eight requests
+  instead of growing without limit.
+
 - A microphone permission grant that resolves after the user stopped, switched mode or
   unmounted is now stopped immediately instead of activating capture, and a superseded
   rejection can no longer tear down a newer capture.
@@ -99,6 +103,10 @@ No tagged releases yet. Everything currently on `main` is unreleased.
 - Made the integration-test `AudioContext` mock constructible under Vitest 5/6.
 
 ### Security
+
+- The active navigation button exposes `aria-current="page"` and every chart canvas has
+  `role="img"` with a description, so assistive technology can identify the selected view
+  and the purpose of each plot.
 
 - `slop-scan` fails CI when code or documentation references npm packages that do not
   exist on the registry, or that exist with implausibly low download counts.

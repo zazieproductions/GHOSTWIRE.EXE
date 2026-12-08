@@ -14,7 +14,7 @@
     "test:e2e": "playwright test",
     "screenshots": "npm run build && node scripts/capture-screenshots.mjs",
     "screenshots:capture": "node scripts/capture-screenshots.mjs",
-    "lint": "tsc --noEmit",
+    "lint": "tsc -b --force",
     "check:complexity": "node scripts/check-complexity.mjs"
   },
   "dependencies": {
