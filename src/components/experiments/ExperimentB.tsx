@@ -14,7 +14,6 @@ export function ExperimentB({ mode, activity }: ExperimentBProps) {
         `Rolling window: ${activity.frameCount} frames (${activity.windowDurationSec.toFixed(2)} s)`,
         `Dominant classification: ${activity.dominantState}`,
         `Transient frames detected: ${activity.transientCount}; Periodicity r=${activity.periodicityStrength.toFixed(2)}${activity.detectedPeriodHz ? ` (~${activity.detectedPeriodHz.toFixed(2)} Hz)` : ''}`,
-        `Sampling: ${activity.samplingNote}`,
       ]
     : ['No active signal stream.'];
 
@@ -37,15 +36,6 @@ export function ExperimentB({ mode, activity }: ExperimentBProps) {
       <div className="border border-[#f59e0b]/40 bg-[#181207] text-[#fcd34d] px-3 py-2 text-[11px] rounded-sm">
         <strong>SCIENTIFIC GUARDRAIL:</strong> Acoustic heuristics can characterize broad signal morphology (quiet, tonal, broadband, impulsive, periodic). They <strong>cannot</strong> reliably identify specific human activities such as typing, cooking, walking, or specific individuals without validated ground-truth context.
       </div>
-
-      {activity && !activity.cadenceReliable && (
-        <div
-          role="status"
-          className="border border-[#f59e0b]/40 bg-[#181207] text-[#fcd34d] px-3 py-2 text-[11px] rounded-sm"
-        >
-          <strong>CADENCE SUPPRESSED:</strong> {activity.samplingNote}
-        </div>
-      )}
 
       {activity && activity.classifications.length > 0 ? (
         <>

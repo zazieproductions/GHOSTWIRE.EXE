@@ -14,24 +14,18 @@ No tagged releases yet. Everything currently on `main` is unreleased.
 
 ### Added
 
-- Continuous integration (`.github/workflows/ci.yml`): clean install, project type-check,
-  tests, production build and dependency audit on every push and pull request. The
-  `lint` script now runs the full project build (`tsc -b --force`) instead of a root
-  config with no source files.
-- Visible caps on retained data: Experiment A stops a capture window at 120 s, session
-  recording finalises at 18,000 samples (about 1 h at 5 Hz), and the activity buffer is
-  bounded at 300 frames.
 - Repository automation: `slop-scan` package verification, `roast-my-codebase` pull
   request health reports, and automated changelog updates on release.
 - Regression coverage for capture races, persistence reload/opt-out/corruption/quota,
   feature-only retention, spectral band accounting and export injection.
+- `Validate` CI workflow (`.github/workflows/validate.yml`): type-check, lint, complexity
+  guard, tests, production build and `npm audit --audit-level=high` gate every push to
+  `main` and every pull request.
+- Build-time complexity guard (`npm run check:complexity`) plus deterministic DSP
+  regression fixtures for activity inference and privacy-leakage heuristics.
 
 ### Changed
 
-- Activity analysis is time-aware: the rolling window is trimmed by frame timestamp, the
-  RMS envelope is resampled onto a fixed 20 Hz grid, gaps from dropped frames are counted,
-  and cadence estimates are suppressed when the envelope is not evenly sampled instead of
-  reporting a period from irregular data.
 - Retained buffers now hold feature projections (`ActivityFrame`, `FeatureFrame`) rather
   than full `DspFrame` objects, so time-domain PCM is never kept beyond the displayed
   frame; capture buffers are released on finish, stop, reset and unmount.
@@ -41,8 +35,22 @@ No tagged releases yet. Everything currently on `main` is unreleased.
 - Experiment A integrates each FFT bin into exactly one log band, reports silent windows
   as having no spectral evidence, and marks profiles from different sample rates or FFT
   sizes as non-comparable instead of scoring them.
+- Cadence estimation uses per-frame timestamps, and envelope periodicity is computed only
+  over the longest continuous segment split at gaps larger than ~3× the median
+  inter-frame interval.
+- Retained frame/capture/session buffers are explicitly bounded (90 recent frames, 300
+  capture frames, 18000 session samples ≈ 1h @ 5Hz) for long-running sessions.
+- Decomposed the seven critical-complexity functions into focused hooks, helpers and
+  presentation components; all Roast critical and warning complexity findings are
+  now below their thresholds.
+- Extracted application state, engine lifecycle, capture controls, session recording
+  and workspace routing into `src/app/`.
 
 ### Fixed
+
+- A DSP worker runtime failure now recomputes every pending comparison on the main thread
+  and keeps later comparisons there, and the pending queue is bounded at eight requests
+  instead of growing without limit.
 
 - A microphone permission grant that resolves after the user stopped, switched mode or
   unmounted is now stopped immediately instead of activating capture, and a superseded
@@ -50,19 +58,20 @@ No tagged releases yet. Everything currently on `main` is unreleased.
 - Opted-in local sessions survive a reload: a consent marker drives restoration, writes
   no longer delete stored data, and storage failures are surfaced rather than ignored.
 - Session comparisons catch worker rejections, ignore stale responses and show failures.
-- A DSP worker runtime failure now recomputes every pending comparison on the main thread
-  and keeps later comparisons there; the pending queue is bounded at eight requests.
-- A level change measured across a gap in the frame stream is no longer counted as an
-  acoustic transient.
 - CSV exports strip control characters from metadata and quote or prefix formula-like
   cells; HTML reports also escape single quotes.
+- Made the integration-test `AudioContext` mock constructible under Vitest 5/6.
 
 ### Security
+
+- The active navigation button exposes `aria-current="page"` and every chart canvas has
+  `role="img"` with a description, so assistive technology can identify the selected view
+  and the purpose of each plot.
 
 - `slop-scan` fails CI when code or documentation references npm packages that do not
   exist on the registry, or that exist with implausibly low download counts.
 - `SECURITY.md` now scopes `connect-src 'none'` and the meta-tag CSP to what they
   actually enforce, and documents the unavoidable one-frame waveform buffer.
-- The active navigation button exposes `aria-current="page"` and every chart canvas has
-  `role="img"` with a description, so assistive technology can identify the selected view
-  and the purpose of each plot.
+- Production and development CSP meta tags now include `frame-ancestors 'none'`, and the
+  Vite CSP transform is covered by tests asserting `connect-src 'none'`,
+  `frame-ancestors 'none'` and `object-src 'none'` on the built and dev policies.
