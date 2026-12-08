@@ -8,10 +8,11 @@ interface SpectrogramCanvasProps {
 }
 
 /**
- * Maps dBFS [-100..0] to phosphor-black -> deep green -> bright green -> amber-hot palette.
+ * Maps normalized intensity [0..1] to phosphor-black -> deep green -> bright
+ * green -> amber-hot palette. Only evaluated once to build PALETTE_TABLE; the
+ * per-frame painting path reads the table instead of recomputing this ramp.
  */
-function dbfsToRgb(db: number): [number, number, number] {
-  const norm = Math.max(0, Math.min(1, (db + 100) / 92));
+function paletteForNorm(norm: number): [number, number, number] {
   if (norm < 0.25) {
     const t = norm / 0.25;
     return [6, Math.round(9 + t * 32), Math.round(11 + t * 18)];
@@ -28,6 +29,28 @@ function dbfsToRgb(db: number): [number, number, number] {
   return [245, Math.round(171 + t * 75), Math.round(19 + t * 140)];
 }
 
+function paletteIndexForDbfs(db: number): number {
+  const norm = Math.max(0, Math.min(1, (db + 100) / 92));
+  return Math.min(PALETTE_STEPS - 1, Math.round(norm * (PALETTE_STEPS - 1)));
+}
+
+// The spectrogram paints one column per displayed frame; the inner loop used
+// to re-run the palette math and allocate a [r, g, b] array for every pixel
+// row. Precomputing the ramp into a 256-entry lookup table turns the hot path
+// into three array reads (and one quantization step of at most ~0.4% color
+// distance, which is invisible on this ramp).
+const PALETTE_STEPS = 256;
+const PALETTE_TABLE = (() => {
+  const table = new Uint8Array(PALETTE_STEPS * 3);
+  for (let i = 0; i < PALETTE_STEPS; i++) {
+    const [r, g, b] = paletteForNorm(i / (PALETTE_STEPS - 1));
+    table[i * 3] = r;
+    table[i * 3 + 1] = g;
+    table[i * 3 + 2] = b;
+  }
+  return table;
+})();
+
 interface SpectrogramContexts {
   width: number;
   offscreen: HTMLCanvasElement;
@@ -35,10 +58,17 @@ interface SpectrogramContexts {
   ctx: CanvasRenderingContext2D;
 }
 
+interface SpectrogramBuffers {
+  offscreen: HTMLCanvasElement | null;
+  // Reused ImageData for the newest column(s). Rebuilding an ImageData on
+  // every frame allocated and filled a fresh buffer ~20 times per second.
+  column: ImageData | null;
+}
+
 function prepareSpectrogramContexts(
   canvas: HTMLCanvasElement,
   height: number,
-  offscreenRef: { current: HTMLCanvasElement | null }
+  buffers: SpectrogramBuffers
 ): SpectrogramContexts | null {
   const width = canvas.clientWidth || 640;
   if (canvas.width !== width || canvas.height !== height) {
@@ -46,10 +76,10 @@ function prepareSpectrogramContexts(
     canvas.height = height;
   }
 
-  if (!offscreenRef.current) {
-    offscreenRef.current = document.createElement('canvas');
+  if (!buffers.offscreen) {
+    buffers.offscreen = document.createElement('canvas');
   }
-  const offscreen = offscreenRef.current;
+  const offscreen = buffers.offscreen;
   if (offscreen.width !== width || offscreen.height !== height) {
     offscreen.width = width;
     offscreen.height = height;
@@ -69,6 +99,7 @@ function prepareSpectrogramContexts(
 function drawSpectrumColumn(
   octx: CanvasRenderingContext2D,
   offscreen: HTMLCanvasElement,
+  buffers: SpectrogramBuffers,
   frame: DspFrame,
   width: number,
   height: number,
@@ -78,11 +109,18 @@ function drawSpectrumColumn(
   // Scroll left by 2 pixels using fast GPU blit
   octx.drawImage(offscreen, shift, 0, width - shift, height, 0, 0, width - shift, height);
 
-  const colImg = octx.createImageData(shift, height);
+  // Reuse the column ImageData across frames; only reallocate when the
+  // geometry changes (viewport resize or height prop).
+  let colImg = buffers.column;
+  if (!colImg || colImg.width !== shift || colImg.height !== height) {
+    colImg = octx.createImageData(shift, height);
+    buffers.column = colImg;
+  }
   const data = colImg.data;
   const spec = frame.spectrumDbfs;
   const nyquist = frame.sampleRate / 2;
   const minFreq = 20;
+  const binWidthHz = frame.binWidthHz;
 
   for (let y = 0; y < height; y++) {
     // y=0 is top (highest freq), y=height-1 is bottom (lowest freq)
@@ -95,11 +133,17 @@ function drawSpectrumColumn(
     }
     const bin = Math.min(
       spec.length - 1,
-      Math.max(1, Math.round(freq / frame.binWidthHz))
+      Math.max(1, Math.round(freq / binWidthHz))
     );
-    const [r, g, b] = dbfsToRgb(spec[bin]);
+    // Three table reads replace the per-row color computation and the
+    // [r, g, b] tuple allocation the previous per-row call made.
+    const pal = paletteIndexForDbfs(spec[bin]) * 3;
+    const r = PALETTE_TABLE[pal];
+    const g = PALETTE_TABLE[pal + 1];
+    const b = PALETTE_TABLE[pal + 2];
+    const rowStart = y * shift * 4;
     for (let dx = 0; dx < shift; dx++) {
-      const idx = (y * shift + dx) * 4;
+      const idx = rowStart + dx * 4;
       data[idx] = r;
       data[idx + 1] = g;
       data[idx + 2] = b;
@@ -139,14 +183,14 @@ function drawSpectrogram(
   frame: DspFrame | null,
   scale: FrequencyScale,
   height: number,
-  offscreenRef: { current: HTMLCanvasElement | null }
+  buffers: SpectrogramBuffers
 ): void {
-  const contexts = prepareSpectrogramContexts(canvas, height, offscreenRef);
+  const contexts = prepareSpectrogramContexts(canvas, height, buffers);
   if (!contexts) return;
   const { width, offscreen, octx, ctx } = contexts;
 
   if (frame) {
-    drawSpectrumColumn(octx, offscreen, frame, width, height, 2, scale);
+    drawSpectrumColumn(octx, offscreen, buffers, frame, width, height, 2, scale);
   }
 
   ctx.drawImage(offscreen, 0, 0);
@@ -159,13 +203,25 @@ export function SpectrogramCanvas({
   height = 175,
 }: SpectrogramCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const buffersRef = useRef<SpectrogramBuffers>({
+    offscreen: null,
+    column: null,
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawSpectrogram(canvas, frame, scale, height, offscreenRef);
+    drawSpectrogram(canvas, frame, scale, height, buffersRef.current);
   }, [frame, scale, height]);
+
+  // Release the offscreen buffer and cached column when the view unmounts.
+  useEffect(
+    () => () => {
+      buffersRef.current.offscreen = null;
+      buffersRef.current.column = null;
+    },
+    []
+  );
 
   return (
     <div className="panel-border rounded-sm overflow-hidden">

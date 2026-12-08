@@ -486,9 +486,22 @@ export class AcousticAudioEngine {
       triggerEnumeration &&
       typeof navigator.mediaDevices.enumerateDevices === 'function'
     ) {
-      const rawDevices = await navigator.mediaDevices.enumerateDevices();
-      enumerationTriggered = true;
-      devices = mapEnumeratedDevices(rawDevices);
+      try {
+        const rawDevices = await navigator.mediaDevices.enumerateDevices();
+        enumerationTriggered = true;
+        devices = mapEnumeratedDevices(rawDevices);
+      } catch (err) {
+        // AUDIT F9: enumeration can reject (permission policy, transient
+        // browser errors). Surface it instead of leaving an unhandled
+        // rejection, and keep the previous device list intact.
+        const msg = `Device enumeration failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+        this.metadata = { ...this.metadata, errorMessage: msg };
+        this.callbacks.onMetadataChange(this.metadata);
+        this.callbacks.onError(msg);
+        return this.metadata;
+      }
     }
 
     const track = activeAudioTrack(this.stream);

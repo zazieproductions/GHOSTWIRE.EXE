@@ -8,7 +8,9 @@
 
 `REACT 19` · `TYPESCRIPT` · `WEB AUDIO` · `WEB WORKERS` · `VITE`
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [DSP reference](#dsp-reference) · [Experiments](#experiment-index) · [Development](#development) · [Privacy](#privacy--trust-boundaries)
+[Screenshots](#screenshots) · [Quick start](#quick-start) · [Architecture](#architecture) · [DSP reference](#dsp-reference) · [Experiments](#experiment-index) · [Development](#development) · [Privacy](#privacy--trust-boundaries)
+
+### ▶ [Open the live lab: zazieproductions.github.io/GHOSTWIRE.EXE](https://zazieproductions.github.io/GHOSTWIRE.EXE/)
 
 </div>
 
@@ -28,7 +30,55 @@ GHOSTWIRE.EXE explores the environmental, behavioral, and hardware metadata that
 | **Synthetic signals** | Locally generated test inputs and numerical checks | Repeatable inputs without microphone permission |
 | **Session analysis** | Start, pause, stop, compare and export | Timestamped numerical aggregates; CSV, JSON or HTML |
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/live-monitor.png" alt="Live monitor with oscilloscope, FFT spectrum, scrolling spectrogram and signal metric tiles while a synthetic 60 Hz mains hum runs" />
+      <br />
+      <sub><strong>Live monitor.</strong> Oscilloscope, Hann-windowed spectrum, scrolling spectrogram and per-frame metrics for the synthetic 60&nbsp;Hz mains-hum preset.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/synthetic-signals.png" alt="Synthetic signals view with research presets, waveform parameters and DSP numerical self-verification results" />
+      <br />
+      <sub><strong>Synthetic signals.</strong> Research presets, waveform parameters and the DSP self-check, which verifies the 60&nbsp;Hz peak and low-band concentration of a deterministic frame.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/experiment-a.png" alt="Experiment A comparing two 32-band spectral fingerprints with similarity, RMSE, noise floor and band shift metrics" />
+      <br />
+      <sub><strong>Experiment A.</strong> Two ephemeral 32-band fingerprints, synthetic hum (green) versus broadband noise (amber), scored by cosine similarity, spectral RMSE and band shift.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/experiment-b.png" alt="Experiment B classifying a 4 Hz impulse train as transient and repetitive, showing each heuristic rule, evidence and reasoning" />
+      <br />
+      <sub><strong>Experiment B.</strong> The 4&nbsp;Hz impulse preset classified as transient and repetitive (4.00&nbsp;Hz cadence, <code>r&nbsp;=&nbsp;1.00</code>), with the rule, evidence and reasoning for every heuristic.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/experiment-e.png" alt="Experiment E showing the educational heuristic index, observable acoustic features, broad inferences and privacy mitigations" />
+      <br />
+      <sub><strong>Experiment E.</strong> The educational heuristic index, observable features and the broad inferences an observer could draw, next to what cannot be concluded.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/session-analysis.png" alt="Session analysis with a feature timeline, two recorded sessions and a worker-computed comparison" />
+      <br />
+      <sub><strong>Session analysis.</strong> Feature timeline, two recorded sessions and the off-thread comparison of their aggregates. Exports are the only way data leaves the page.</sub>
+    </td>
+  </tr>
+</table>
+
+> [!NOTE]
+> Screenshots were captured from the production build (`npm run build && npm run preview`) in headless Chromium. The input is deterministic rather than a live room: most views run the synthetic testbench, and the microphone window in Experiment A is fed by Chromium's file-backed fake capture device (broadband noise), which is why that screenshot shows `MIC ACTIVE`. The numbers demonstrate the analysis path; they are not calibrated measurements of any environment.
+>
+> They are reproducible: `npm run screenshots` rebuilds the bundle, serves it with `vite preview`, and drives headless Chromium (Playwright, new headless mode) through the same flows, generating Experiment A's microphone input deterministically with `scripts/generate-fake-mic-noise.mjs` via `--use-file-for-fake-audio-capture`. Requires `npx playwright install chromium`; see [`docs/screenshots/README.md`](./docs/screenshots/README.md). Exact pixels vary with platform font rendering, but the UI state and analysis path are deterministic.
+
 ## Quick start
+
+**No install needed — open it directly:** **[https://zazieproductions.github.io/GHOSTWIRE.EXE/](https://zazieproductions.github.io/GHOSTWIRE.EXE/)**
 
 **Requirements:** Node.js 20+, npm 10+, and a modern browser. Microphone capture requires HTTPS or a localhost secure context and browser permission.
 
@@ -177,9 +227,10 @@ npm run build             # Complexity guard + TypeScript build + Vite bundle
 npm run preview           # Serve dist/ (0.0.0.0:4173)
 npx playwright install chromium
 npm run test:e2e           # Playwright against the production preview
+npm run screenshots        # Rebuild + recapture docs/screenshots/ in headless Chromium
 ```
 
-Build before running E2E: Playwright starts `npm run preview` and uses Chromium with fake microphone device and permission flags. Browser installation requires access to Playwright's browser download servers. Production assets are emitted to `dist/`; Vite uses a relative base path for static hosting. HTTPS is required for microphone capture outside localhost.
+Build before running E2E: Playwright starts `npm run preview` and uses Chromium with fake microphone device and permission flags. Browser installation requires access to Playwright's browser download servers. Screenshot capture (`npm run screenshots`) manages its own preview server and additionally feeds Experiment A's microphone window from a deterministic noise file; use `npm run screenshots:capture` to recapture against an existing `dist/` without rebuilding. Production assets are emitted to `dist/`; Vite uses a relative base path for static hosting. HTTPS is required for microphone capture outside localhost.
 
 ### Code map
 
@@ -197,8 +248,9 @@ src/
 ├── types/acoustic.ts        # Shared signal and session types
 ├── utils/exportSession.ts   # CSV, JSON and HTML exports
 └── __tests__/               # App integration tests
-scripts/                     # Deployment complexity guard
+scripts/                     # Complexity guard, screenshot capture and fake-mic noise generation
 e2e/                         # Playwright browser tests
+docs/screenshots/            # README screenshots captured from the production build
 ```
 
 When changing a metric, update its implementation in `src/dsp/`, its tests in `src/dsp/__tests__/`, and the units and limitations in [RESEARCH.md](./RESEARCH.md). When changing capture, persistence or export behavior, review [SECURITY.md](./SECURITY.md) and the relevant integration and browser tests. Worker comparison requests are defined in `src/workers/dsp.worker.ts`; if a worker cannot be created, the client uses synchronous comparison functions.
@@ -207,17 +259,25 @@ When changing a metric, update its implementation in `src/dsp/`, its tests in `s
 
 The [technical audit](./AUDIT.md) documents the current privacy, measurement and reliability findings, with evidence and a prioritized [remediation checklist](./AUDIT.md#remediation-checklist) for tracking proposed changes. The P0 findings (raw-waveform retention and capture cancellation races) and the persistence, band-comparability and CSV-export findings are implemented and covered by regression tests; the audit records the status of every item.
 
+### Labels
+
+Issues and pull requests use a 60-label taxonomy (type, priority, area, DSP, experiments A–E, platform, workflow, effort). See [docs/LABELS.md](./docs/LABELS.md) for the full guide and [`.github/labels.yml`](./.github/labels.yml) for the declarative source of truth; re-create missing labels with `bash scripts/sync-labels.sh`.
+
 ### Automated checks
 
-Three GitHub Actions run alongside the commands above:
+Seven GitHub Actions run alongside the commands above:
 
 | Workflow | Trigger | Purpose |
 |:--|:--|:--|
+| [`Validate`](./.github/workflows/validate.yml) | push to `main`, pull requests, manual dispatch | The core gate: type-check, lint, complexity guard, tests, production build and `npm audit --audit-level=high`. |
+| [`Deploy to GitHub Pages`](./.github/workflows/deploy-pages.yml) | push to `main`, manual dispatch | Builds the Vite app and publishes `dist/` to the live site. |
 | [`Slop Scan`](./.github/workflows/slop-scan.yml) | push to `main`, pull requests | Verifies that every npm package named in code and documentation exists on the registry, catching slopsquatting targets. |
+| [`Changed Files`](./.github/workflows/changed-files.yml) | push to `main`, pull requests | Reports which files changed in every run and flags documentation-only diffs; pinned to the action's v47.0.6 commit SHA. |
 | [`Roast My Codebase`](./.github/workflows/roast.yml) | pull requests | Posts an advisory code-health comment (complexity, dead exports, tracked secrets, missing tests). It does not gate merges. |
+| [`Labeler`](./.github/workflows/labeler.yml) | pull requests | Applies path-based labels (area, DSP module, experiment, docs, tests, dependencies) from [`.github/labeler.yml`](./.github/labeler.yml). Advisory only; it does not gate merges. |
 | [`Update Changelog`](./.github/workflows/update-changelog.yml) | published releases | Prepends release notes to [`CHANGELOG.md`](./CHANGELOG.md) and advances the `Unreleased` compare link. |
 
-Only the changelog workflow requests write access (`contents: write`); the scanning workflows run with a read-only token. These checks complement, and do not replace, `npm run lint`, `npm test` and `npm run test:e2e`. `npm run build` additionally fails on any function at or above the Roast critical complexity threshold (25), so critical complexity findings cannot reach a production bundle.
+The changelog workflow requests `contents: write`, the labeler requests `pull-requests: write`, and the Pages deployment requests `pages: write` plus an OIDC token; the remaining workflows run with a read-only token. `Validate` reuses the Changed Files signal and skips its code gates (type-check, lint, complexity guard, tests, build) when a change touches only documentation; `npm audit` still runs, and a manual dispatch always runs the full gate. These checks complement, and do not replace, `npm run lint`, `npm test` and `npm run test:e2e`. `npm run build` additionally fails on any function at or above the Roast critical complexity threshold (25), so critical complexity findings cannot reach a production bundle.
 
 ## License
 

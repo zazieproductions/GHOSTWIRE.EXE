@@ -103,8 +103,8 @@ function PrimaryNavigation({
           <button
             key={tab.id}
             type="button"
-            onClick={() => onSelect(tab.id)}
             aria-current={active ? 'page' : undefined}
+            onClick={() => onSelect(tab.id)}
             className={`px-3 py-1.5 text-[11px] font-bold tracking-wider rounded-xs border transition-colors cursor-pointer ${
               active
                 ? 'border-[#22c55e] bg-[#11271a] text-[#86efac]'

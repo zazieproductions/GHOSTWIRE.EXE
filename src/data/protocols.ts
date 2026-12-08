@@ -39,7 +39,7 @@ export const EXPERIMENT_PROTOCOLS: Record<ExperimentId, ScientificProtocol> = {
     hypothesis:
       'Combining Wiener spectral flatness, crest factor, frame-to-frame onset jumps, and RMS envelope autocorrelation separates tonal, broadband, impulsive, and periodic states with inspectable thresholds.',
     procedure: [
-      'Observe the rolling 3-second classification panel under Live Monitor or Synthetic Signals.',
+      'Observe the rolling 90-frame classification panel (~1.5–3 s at 30–60 Hz display refresh) under Live Monitor or Synthetic Signals.',
       'Test each Synthetic Preset ("Electrical Hum", "Broadband Noise", "Repetitive Transients") and compare the measured numbers against the stated heuristic rules.',
       'If using a live microphone, observe how silence, clapping/tapping, or whistling triggers transient vs tonal detectors.',
     ],
