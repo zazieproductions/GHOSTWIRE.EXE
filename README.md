@@ -12,6 +12,8 @@
 
 ### ▶ [Open the live lab: zazieproductions.github.io/GHOSTWIRE.EXE](https://zazieproductions.github.io/GHOSTWIRE.EXE/)
 
+### ▶ [Hackaday.io project page](https://hackaday.io/project/208027-ghostwireexe-acoustic-privacy-lab)
+
 </div>
 
 ---
